@@ -119,3 +119,16 @@ The [Internal Admin Module](./admin) ships read-only audit endpoints
 filters, plus per-user logs) built on these same scopes. For a custom surface,
 the model, scopes and polymorphic relation are ready — build your own
 controller returning paginated `AuditLog::query()` results.
+
+## Account security evidence
+
+Per-user admin history includes both actor activity and events targeting that
+user. The global `actor_id` filter selects the actor; the legacy `user_id`
+filter remains an alias. Authentication revocation writes best-effort audit
+after commit, so an audit failure cannot roll back containment.
+
+`AuditLogger::logStrict` supports required identity-change evidence in the
+same synchronous transaction. It rejects disabled, queued, different-connection,
+or out-of-transaction use. Password setup/change/reset emit security events;
+challenge codes, state, grants, and retry keys are redacted. See
+[Account Security](./account-security) for the operational procedure.

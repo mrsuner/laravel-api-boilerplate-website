@@ -85,3 +85,12 @@ response.
 `RateLimitServiceProvider` auto-registers a limiter for every key, prefixed
 `auth-`. For a fully custom limiter (e.g. by role), define it with
 `RateLimiter::for(...)` in your own provider.
+
+## Account security limiters
+
+Auth HTTP limits use separate IP and account buckets. Security challenge
+issuance and sensitive mutations have dedicated named limits, and the
+challenge service also enforces per-account issuance/verification budgets plus
+a five-attempt maximum per challenge. Resending a code or changing IP does not
+reset those budgets. See [Account Security](./account-security#configuration-and-errors)
+for defaults.

@@ -29,6 +29,7 @@ the behaviour and config are identical.
 | Strong-password rules | [Password Policy](./password-policy) |
 | Brute-force throttling | [Rate Limiting](./rate-limiting) |
 | Roles & permissions | [RBAC](./rbac) |
+| Account security & revocation | [Account Security](./account-security) |
 
 ## Route reference
 
@@ -55,6 +56,15 @@ session rather than revoking a token.
 | Method | Endpoint | Description | Auth |
 |---|---|---|---|
 | GET | `/api/v1/me` | Authenticated user identity | Yes |
+
+### Account security
+
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | `/api/v1/auth/account/logout-all` | Revoke every login. |
+| GET | `/api/v1/auth/account/security` | Password, email, social and security-email status. |
+| POST | `/api/v1/auth/account/security-challenges` | Issue an email challenge for a sensitive operation. |
+| POST | `/api/v1/auth/account/password` | Set the first password for a passwordless account. |
 
 ## Configuration
 
@@ -126,7 +136,8 @@ const me = await fetch('/api/v1/me', { credentials: 'include' });
 |---|---|
 | `email` | Unique |
 | `email_verified_at` | Set by email verification or OTP login |
-| `password` | Bcrypt-hashed via Eloquent's `hashed` cast |
+| `password` | Nullable; bcrypt-hashed via Eloquent's `hashed` cast. Null for passwordless accounts. |
+| `auth_version` | Revocation version; hidden from user serialization. |
 | `avatar_url` | Nullable |
 | `is_active` | Inactive accounts cannot log in |
 | `last_login_at` | Updated on every login |
@@ -138,7 +149,9 @@ const me = await fetch('/api/v1/me', { credentials: 'include' });
 | Password storage | Bcrypt via `hashed` cast |
 | Sanctum tokens | Hashed in the database |
 | OAuth tokens | Encrypted at rest |
-| Inactive accounts | Login blocked when `is_active = false` |
+| Inactive accounts | Login and existing protected requests reject `is_active = false` |
+| Session revocation | `auth_version` plus logout-all; see [Account Security](./account-security) |
+| Social linking | Explicit and reauthenticated; matching email returns `social_link_required` |
 | Brute force | Per-endpoint throttles ([rate limiting](./rate-limiting)) |
 | Weak passwords | `Password::defaults()` ([password policy](./password-policy)) |
 | Email ownership | [Email verification](./email-verification) — required-for-login is a flag |
@@ -146,6 +159,15 @@ const me = await fetch('/api/v1/me', { credentials: 'include' });
 ## Customising
 
 - **User creation:** override `findOrCreateUser` in the social concern, or
-  extend the controller `register()` methods.
+  extend `AuthenticationService::register()`.
 - **Validation:** form requests live in `app/Http/Requests/Auth/` — follow
   the existing `authorize() + rules() + messages()` pattern.
+
+## Account security lifecycle
+
+Password setup/change/reset and logout-all revoke every login, including the
+current one. Public password replacement rejects internal accounts;
+forgot-password always returns a generic response and delivers asynchronously.
+Login OTPs cannot authorise password setup or social-link changes — those use
+operation-bound [security challenges](./account-security). Email change and
+recovery codes remain planned, not part of the current API.

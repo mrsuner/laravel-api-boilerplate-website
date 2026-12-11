@@ -9,7 +9,7 @@ order: 2
 
 Email-based **passwordless authentication**. The user requests a code,
 receives it by email, and exchanges it for a token (app) or session (web).
-New users are auto-created on first verify.
+New users are auto-created on first verify. New OTP accounts have a null password until the owner sets one.
 
 ## Storage drivers
 
@@ -86,7 +86,19 @@ curl -X POST http://localhost/api/v1/auth/app/otp/verify \
 | Column | Description |
 |---|---|
 | `identifier` | Email address |
-| `token` | OTP code |
+| `token` | Keyed digest of the code; plaintext is never stored. |
 | `expires_at` | Expiration timestamp |
 
 Only used by the database driver; the cache driver stores nothing in SQL.
+
+## Security and revocation
+
+Login OTPs are stored as keyed digests, and verification consumes a code
+atomically. Requesting another code replaces the previous one for the
+identifier. The cache driver relies on the store's atomic lock; shared
+deployments need a shared store (Redis is integration-tested, the array store
+is test-process-only). Legacy plaintext cache entries are never accepted.
+
+Login codes cannot authorise password setup or social-link changes — those use
+operation-bound [database security challenges](./account-security). Ban,
+logout-all, and password mutations invalidate outstanding login codes.

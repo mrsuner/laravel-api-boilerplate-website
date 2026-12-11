@@ -43,9 +43,9 @@ For both `app` and `web`:
 | POST | `/social/{provider}/redirect` | No | Get the OAuth redirect URL. |
 | POST | `/social/{provider}/callback` | No | Exchange code, log the user in. |
 | GET | `/social/accounts` | Yes | List linked accounts. |
-| POST | `/social/{provider}/link` | Yes | Start the link flow. |
-| POST | `/social/{provider}/link/callback` | Yes | Complete linking. |
-| DELETE | `/social/{provider}/unlink` | Yes | Unlink. |
+| POST | `/social/{provider}/link` | Yes | Start the link flow (requires password or challenge). |
+| POST | `/social/{provider}/link/callback` | Yes | Complete linking with `state` and `code`. |
+| DELETE | `/social/{provider}/unlink` | Yes | Unlink (requires password or challenge). |
 
 All redirect/callback/link endpoints share the `auth-social`
 [rate limiter](./rate-limiting).
@@ -77,13 +77,39 @@ Web flows use the same paths under `/auth/web/social/...` with
 `credentials: 'include'`; the callback sets a session cookie instead of
 returning a token.
 
-## Auto-linking by email
+## Explicit linking and sensitive verification
 
-When the OAuth callback returns an email matching an existing local
-account, the social account is **automatically attached** to that user —
-no confirmation step. If you prefer explicit confirmation (to mitigate
-account takeover via a compromised OAuth provider), edit
-`HandlesSocialiteAuth::findOrCreateUser`.
+Existing accounts are **not** auto-linked by matching email. If an unlinked
+provider returns an email that belongs to an account, the callback responds
+`409 social_link_required`; sign in to that account and link explicitly.
+Existing `(provider, provider_id)` links keep logging in normally.
+
+Link initiation and unlink require `current_password` or a bound
+[security challenge](./account-security). `link` returns a provider URL with
+an opaque, single-use `state`; the callback must send that `state` with the
+provider `code` and the same login context. States expire after 10 minutes and
+cannot cross users, providers, versions, or login contexts. At least one
+enabled login method must remain after unlink.
+
+```bash
+# Begin link (reauthenticated)
+curl -X POST http://localhost/api/v1/auth/app/social/github/link \
+  -H "Authorization: Bearer your-token" \
+  -H "Content-Type: application/json" \
+  -d '{ "current_password": "your-current-password" }'
+
+# Complete with the state from the redirect
+curl -X POST http://localhost/api/v1/auth/app/social/github/link/callback \
+  -H "Authorization: Bearer your-token" \
+  -H "Content-Type: application/json" \
+  -d '{ "code": "ABC", "state": "STATE_FROM_LINK_REDIRECT" }'
+
+# Unlink (same credential proof)
+curl -X DELETE http://localhost/api/v1/auth/app/social/github/unlink \
+  -H "Authorization: Bearer your-token" \
+  -H "Content-Type: application/json" \
+  -d '{ "current_password": "your-current-password" }'
+```
 
 ## Social accounts table
 
